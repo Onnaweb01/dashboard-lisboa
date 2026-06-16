@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Lisboa Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/papaparse/5.4.1/papaparse.min.js"></script>
+</head>
+<body style="font-family: Arial; max-width: 1200px; margin: 0 auto; padding: 20px;">
+    <div style="background: #0066cc; color: white; padding: 30px; text-align: center; margin-bottom: 30px;">
+        <h1>Lisboa Espera por Ti</h1>
+        <p>Dashboard de Performance</p>
+    </div>
+
+    <div style="background: #fff3cd; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
+        <h3>Cole aqui a URL do seu Google Sheets:</h3>
+        <input type="text" id="url" placeholder="https://docs.google.com/spreadsheets/d/..." style="width: 100%; padding: 10px; font-size: 14px; margin-bottom: 10px;">
+        <button onclick="carregar()" style="background: #0066cc; color: white; padding: 10px 20px; border: none; cursor: pointer; font-size: 16px; border-radius: 4px;">Carregar Dados</button>
+    </div>
+
+    <div id="msg" style="padding: 15px; margin-bottom: 20px; display: none; border-radius: 4px;"></div>
+    
+    <div id="kpis" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 30px;"></div>
+
+    <script>
+        function carregar() {
+            const url = document.getElementById('url').value;
+            const msg = document.getElementById('msg');
+            
+            if (!url) {
+                msg.style.display = 'block';
+                msg.style.background = '#fee2e2';
+                msg.style.color = '#991b1b';
+                msg.textContent = '❌ Cole uma URL';
+                return;
+            }
+
+            msg.style.display = 'block';
+            msg.style.background = '#dbeafe';
+            msg.style.color = '#1e40af';
+            msg.textContent = '⏳ Carregando...';
+
+            const match = url.match(/\/d\/([a-zA-Z0-9-_]+)/);
+            if (!match) {
+                msg.textContent = '❌ URL inválida';
+                msg.style.background = '#fee2e2';
+                msg.style.color = '#991b1b';
+                return;
+            }
+
+            const csvUrl = `https://docs.google.com/spreadsheets/d/${match[1]}/export?format=csv&gid=0`;
+
+            fetch(csvUrl)
+                .then(r => r.text())
+                .then(csv => {
+                    Papa.parse(csv, {
+                        header: true,
+                        skipEmptyLines: true,
+                        complete: (results) => {
+                            const data = results.data;
+                            
+                            if (data.length === 0) {
+                                msg.textContent = '❌ Nenhum dado encontrado';
+                                msg.style.background = '#fee2e2';
+                                return;
+                            }
+
+                            const spend = data.reduce((s, r) => s + (parseFloat(r.INVESTIMENTO) || 0), 0);
+                            const leads = data.reduce((s, r) => s + (parseInt(r.LEADS) || 0), 0);
+                            const cpl = leads > 0 ? spend / leads : 0;
+                            const impressions = data.reduce((s, r) => s + (parseInt(r.IMPRESSÕES) || 0), 0);
+                            const clicks = data.reduce((s, r) => s + (parseInt(r.CLIQUES) || 0), 0);
+                            const ctr = impressions > 0 ? (clicks / impressions * 100) : 0;
+
+                            msg.textContent = '✅ Dados carregados!';
+                            msg.style.background = '#dcfce7';
+                            msg.style.color = '#166534';
+
+                            const kpisHtml = `
+                                <div style="background: white; border: 1px solid #ddd; padding: 20px; text-align: center; border-radius: 8px;">
+                                    <div style="color: #666; font-size: 12px; margin-bottom: 10px;">INVESTIMENTO</div>
+                                    <div style="font-size: 24px; font-weight: bold; color: #0066cc;">€ ${spend.toFixed(2)}</div>
+                                </div>
+                                <div style="background: white; border: 1px solid #ddd; padding: 20px; text-align: center; border-radius: 8px;">
+                                    <div style="color: #666; font-size: 12px; margin-bottom: 10px;">LEADS</div>
+                                    <div style="font-size: 24px; font-weight: bold; color: #0066cc;">${leads}</div>
+                                </div>
+                                <div style="background: white; border: 1px solid #ddd; padding: 20px; text-align: center; border-radius: 8px;">
+                                    <div style="color: #666; font-size: 12px; margin-bottom: 10px;">CPL</div>
+                                    <div style="font-size: 24px; font-weight: bold; color: #0066cc;">€ ${cpl.toFixed(2)}</div>
+                                </div>
+                                <div style="background: white; border: 1px solid #ddd; padding: 20px; text-align: center; border-radius: 8px;">
+                                    <div style="color: #666; font-size: 12px; margin-bottom: 10px;">IMPRESSÕES</div>
+                                    <div style="font-size: 24px; font-weight: bold; color: #0066cc;">${impressions}</div>
+                                </div>
+                                <div style="background: white; border: 1px solid #ddd; padding: 20px; text-align: center; border-radius: 8px;">
+                                    <div style="color: #666; font-size: 12px; margin-bottom: 10px;">CTR</div>
+                                    <div style="font-size: 24px; font-weight: bold; color: #0066cc;">${ctr.toFixed(2)}%</div>
+                                </div>
+                                <div style="background: white; border: 1px solid #ddd; padding: 20px; text-align: center; border-radius: 8px;">
+                                    <div style="color: #666; font-size: 12px; margin-bottom: 10px;">CPC</div>
+                                    <div style="font-size: 24px; font-weight: bold; color: #0066cc;">€ ${(clicks > 0 ? spend / clicks : 0).toFixed(2)}</div>
+                                </div>
+                            `;
+                            
+                            document.getElementById('kpis').innerHTML = kpisHtml;
+                        }
+                    });
+                })
+                .catch(e => {
+                    msg.textContent = '❌ Erro: ' + e.message;
+                    msg.style.background = '#fee2e2';
+                    msg.style.color = '#991b1b';
+                });
+        }
+    </script>
+</body>
+</html>
